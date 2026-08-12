@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+packaging/vendor/linux/czkawka_cli
+packaging/vendor/windows/czkawka_cli.exe
+packaging/vendor/**/LICENSE_MIT
+.playwright-browsers/
+*.log
+.DS_Store
