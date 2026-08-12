@@ -1,0 +1,107 @@
+name: Release
+
+# Builds installable packages and publishes them to a GitHub Release.
+# Triggered by pushing a version tag, e.g.:
+#   git tag v0.1.0 && git push origin v0.1.0
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch: {}
+
+jobs:
+  linux-rpm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system dependencies (Qt runtime libs for build-time smoke test, rpm-build)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm libegl1 libgl1 libxkbcommon0 libxcb-cursor0 \
+            libpulse0 libpulse-mainloop-glib0
+
+      - name: Install project
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run tests
+        run: pytest
+
+      - name: Vendor czkawka_cli
+        run: python packaging/fetch_czkawka.py --os linux
+
+      - name: Build PyInstaller bundle
+        run: pyinstaller --noconfirm packaging/linux/gphotos_dedup.spec
+
+      - name: Smoke test the built executable
+        run: |
+          export QT_QPA_PLATFORM=offscreen
+          timeout 10 ./dist/gphotos-dedup/gphotos-dedup &
+          pid=$!
+          sleep 3
+          kill -0 $pid
+
+      - name: Build RPM
+        run: packaging/rpm/build.sh
+
+      - name: Locate RPM
+        id: rpm
+        run: |
+          rpm_path=$(find build/rpmbuild/RPMS -name "*.rpm")
+          echo "path=$rpm_path" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gphotos-dedup-linux-rpm
+          path: ${{ steps.rpm.outputs.path }}
+
+      - name: Publish to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: ${{ steps.rpm.outputs.path }}
+          generate_release_notes: true
+
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install project
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run tests
+        run: pytest
+
+      - name: Vendor czkawka_cli
+        run: python packaging/fetch_czkawka.py --os windows
+
+      - name: Build PyInstaller bundle
+        run: pyinstaller --noconfirm packaging/windows/gphotos_dedup.spec
+
+      - name: Zip the build
+        run: Compress-Archive -Path dist/gphotos-dedup -DestinationPath gphotos-dedup-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gphotos-dedup-windows
+          path: gphotos-dedup-windows.zip
+
+      - name: Publish to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: gphotos-dedup-windows.zip
+          generate_release_notes: true

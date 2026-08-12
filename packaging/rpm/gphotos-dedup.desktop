@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Shared Album Downloader + Dedup
+Comment=Download a public Google Photos shared album and find duplicates with czkawka
+Exec=gphotos-dedup
+Icon=image-x-generic
+Terminal=false
+Categories=Graphics;Photography;Utility;

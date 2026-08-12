@@ -24,11 +24,17 @@ if not czkawka_binary.exists():
         f"{czkawka_binary} is missing. Run: python packaging/fetch_czkawka.py --os linux"
     )
 
+czkawka_license = czkawka_binary.parent / "LICENSE_MIT"
+if not czkawka_license.exists():
+    raise SystemExit(f"{czkawka_license} is missing (should come from fetch_czkawka.py)")
+
 datas = collect_data_files("PySide6")
+datas.append((str(czkawka_license), "licenses/czkawka_cli"))
+datas.append((str(repo_root / "LICENSE"), "."))
 binaries = [(str(czkawka_binary), ".")]
 
 a = Analysis(
-    ["../../src/gphotos_dedup/app.py"],
+    ["../pyi_entry.py"],
     pathex=[str(repo_root / "src")],
     binaries=binaries,
     datas=datas,

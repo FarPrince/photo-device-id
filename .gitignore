@@ -9,6 +9,6 @@ dist/
 packaging/vendor/linux/czkawka_cli
 packaging/vendor/windows/czkawka_cli.exe
 packaging/vendor/**/LICENSE_MIT
-.playwright-browsers/
+dist_artifacts/
 *.log
 .DS_Store
