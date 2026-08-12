@@ -43,7 +43,7 @@ class DownloadPage(QWidget):
         dir_row.addWidget(browse_button)
 
         self._detect_uploaders_checkbox = QCheckBox(
-            "Attempt to detect who uploaded each item (slower; not always possible for public albums)"
+            "Attempt to detect who uploaded each item (best-effort; often unavailable for public albums)"
         )
         self._detect_uploaders_checkbox.setChecked(True)
 

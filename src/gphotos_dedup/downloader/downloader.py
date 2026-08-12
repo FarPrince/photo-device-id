@@ -10,7 +10,7 @@ from pathlib import Path
 
 import httpx
 
-from .media_item import MediaItem
+from .media_item import MediaItem, MediaKind
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +25,7 @@ class DownloadResult:
     path: Path
     bytes_written: int
     resumed: bool
+    content_type: str | None = None
 
 
 ProgressCallback = Callable[[MediaItem, int, int | None], None]
@@ -45,35 +46,68 @@ def download_item(
     client: httpx.Client | None = None,
     progress: ProgressCallback | None = None,
 ) -> DownloadResult:
-    """Download ``item`` to ``destination``, resuming a partial ``.part`` file."""
+    """Download ``item`` to ``destination``, resuming a partial ``.part`` file.
+
+    We no longer know for certain whether an item is a photo or a video at
+    scrape time (see ``MediaItem.kind``'s docstring), so this tries the
+    ``=d`` URL first and only falls back to ``=dv`` if the response's
+    Content-Type doesn't look like real media -- self-correcting instead of
+    needing that decided up front.
+    """
     owns_client = client is None
     client = client or httpx.Client(timeout=60.0, follow_redirects=True)
     part_path = destination.with_suffix(destination.suffix + ".part")
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     try:
-        last_error: Exception | None = None
-        for attempt in range(1, _MAX_ATTEMPTS + 1):
-            resume_from = part_path.stat().st_size if part_path.exists() else 0
-            try:
-                total = _stream_to_file(
-                    client, item, part_path, resume_from=resume_from, progress=progress
-                )
-                part_path.replace(destination)
-                return DownloadResult(
-                    item=item,
-                    path=destination,
-                    bytes_written=total,
-                    resumed=resume_from > 0,
-                )
-            except (httpx.HTTPError, OSError) as exc:
-                last_error = exc
-                if attempt < _MAX_ATTEMPTS:
-                    time.sleep(_INITIAL_BACKOFF_SECONDS * (2 ** (attempt - 1)))
-        raise DownloadError(item, last_error or RuntimeError("unknown error"))
+        for video_variant in (False, True):
+            result = _download_with_retries(
+                client, item, destination, part_path, video_variant=video_variant, progress=progress
+            )
+            if result.content_type and (
+                result.content_type.startswith("image/") or result.content_type.startswith("video/")
+            ):
+                item.kind = MediaKind.VIDEO if result.content_type.startswith("video/") else MediaKind.PHOTO
+                return result
+            if video_variant:
+                # Already tried both URL forms; return whatever we got rather
+                # than losing the bytes entirely.
+                return result
+        raise AssertionError("unreachable")
     finally:
         if owns_client:
             client.close()
+
+
+def _download_with_retries(
+    client: httpx.Client,
+    item: MediaItem,
+    destination: Path,
+    part_path: Path,
+    *,
+    video_variant: bool,
+    progress: ProgressCallback | None,
+) -> DownloadResult:
+    last_error: Exception | None = None
+    for attempt in range(1, _MAX_ATTEMPTS + 1):
+        resume_from = part_path.stat().st_size if part_path.exists() else 0
+        try:
+            total, content_type = _stream_to_file(
+                client, item, part_path, resume_from=resume_from, video_variant=video_variant, progress=progress
+            )
+            part_path.replace(destination)
+            return DownloadResult(
+                item=item,
+                path=destination,
+                bytes_written=total,
+                resumed=resume_from > 0,
+                content_type=content_type,
+            )
+        except (httpx.HTTPError, OSError) as exc:
+            last_error = exc
+            if attempt < _MAX_ATTEMPTS:
+                time.sleep(_INITIAL_BACKOFF_SECONDS * (2 ** (attempt - 1)))
+    raise DownloadError(item, last_error or RuntimeError("unknown error"))
 
 
 def _stream_to_file(
@@ -82,22 +116,24 @@ def _stream_to_file(
     part_path: Path,
     *,
     resume_from: int,
+    video_variant: bool,
     progress: ProgressCallback | None,
-) -> int:
+) -> tuple[int, str | None]:
     headers = {"Range": f"bytes={resume_from}-"} if resume_from else {}
     mode = "ab" if resume_from else "wb"
+    url = item.download_url(video_variant=video_variant)
 
-    with client.stream("GET", item.original_quality_url, headers=headers) as response:
+    with client.stream("GET", url, headers=headers) as response:
         if response.status_code == 416:
             # Range not satisfiable: the file is already complete (or the
             # server doesn't like our resume offset) -- start clean.
-            resume_from = 0
             part_path.unlink(missing_ok=True)
             return _stream_to_file(
-                client, item, part_path, resume_from=0, progress=progress
+                client, item, part_path, resume_from=0, video_variant=video_variant, progress=progress
             )
         response.raise_for_status()
 
+        content_type = response.headers.get("content-type")
         content_range_total = _parse_content_range_total(response.headers.get("content-range"))
         content_length = response.headers.get("content-length")
         total = content_range_total or (
@@ -111,7 +147,7 @@ def _stream_to_file(
                 written += len(chunk)
                 if progress:
                     progress(item, written, total)
-        return written
+        return written, content_type
 
 
 def _parse_content_range_total(content_range: str | None) -> int | None:

@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from gphotos_dedup.downloader.media_item import MediaItem, MediaKind
-from gphotos_dedup.downloader.organizer import plan_album_layout
+from gphotos_dedup.downloader.organizer import plan_album_layout, reconcile_extension
 
 
 def _item(item_id: str, uploader: str | None = None, filename: str | None = None) -> MediaItem:
@@ -56,3 +56,31 @@ def test_album_name_and_uploader_name_are_sanitized(tmp_path: Path):
     assert ".." not in destination.parts
     assert "/" not in destination.parent.name
     assert destination.parent.parent.name == "My_Album_"
+
+
+def test_reconcile_extension_renames_video_saved_with_image_extension(tmp_path: Path):
+    path = tmp_path / "clip.jpg"
+    path.write_bytes(b"not really a jpeg")
+
+    new_path = reconcile_extension(path, "video/mp4")
+
+    assert new_path == tmp_path / "clip.mp4"
+    assert new_path.exists()
+    assert not path.exists()
+
+
+def test_reconcile_extension_leaves_matching_extension_alone(tmp_path: Path):
+    path = tmp_path / "photo.jpg"
+    path.write_bytes(b"fake jpeg bytes")
+
+    new_path = reconcile_extension(path, "image/jpeg")
+
+    assert new_path == path
+    assert path.exists()
+
+
+def test_reconcile_extension_handles_missing_content_type(tmp_path: Path):
+    path = tmp_path / "photo.jpg"
+    path.write_bytes(b"fake jpeg bytes")
+
+    assert reconcile_extension(path, None) == path

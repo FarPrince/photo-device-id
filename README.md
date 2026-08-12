@@ -23,9 +23,18 @@ and doesn't expose who-uploaded-what at all. This app instead reads a
 OAuth needed, but only link-shared albums (viewable by anyone with the
 link) are supported, not private/invite-only ones.
 
-**Uploader attribution is best-effort and may not be available at all.** It
-isn't documented or guaranteed for anonymous viewers of a public album, and
-existing open-source album scrapers don't capture it either. If the app
+**No bundled browser.** Google's shared-album page server-renders its full
+item list into a `<script>AF_initDataCallback(...)</script>` JSON blob
+(the same mechanism most Google web apps use), so `downloader/album_scraper.py`
+just does one plain HTTP GET and parses that -- confirmed against a real,
+working reference scraper (see that file's docstring), not guessed. That
+means no Playwright/Chromium dependency (~300MB avoided) and no separate
+browser-install step.
+
+**Uploader attribution is best-effort and may not be available at all.** The
+item data this lightweight fetch reads doesn't include a contributor field
+in the reference shape it was checked against, and it isn't documented or
+guaranteed for anonymous viewers of a public album regardless. If the app
 can't find it for anything in the album, files go straight into
 `Downloads/<Album>/` with no fake "Unknown" folder; if it's found for some
 items but not others, the rest land in `Downloads/<Album>/Unknown Uploader/`.
@@ -38,8 +47,6 @@ python3 -m venv .venv
 source .venv/bin/activate          # .venv\Scripts\activate on Windows
 pip install -e ".[dev]"
 
-python -m playwright install chromium   # needed to read the album page
-
 # Vendors czkawka_cli so you don't need it installed separately:
 python packaging/fetch_czkawka.py       # fetches for your current OS
 # or: python packaging/fetch_czkawka.py --all
@@ -51,16 +58,18 @@ Run the tests with `pytest`.
 
 ## Building a standalone package
 
-The packaged app bundles its own Chromium (via Playwright) and its own
-`czkawka_cli` binary, so end users don't install anything else themselves.
-That does mean the installer is large (Chromium alone is roughly 300MB).
+The packaged app bundles its own `czkawka_cli` binary, so end users don't
+need to install anything else themselves (no bundled browser either -- the
+album downloader is plain HTTP).
 
 ```bash
 python packaging/fetch_czkawka.py --os linux   # or --os windows, on that OS
-python -m playwright install chromium
 pyinstaller packaging/linux/gphotos_dedup.spec     # -> dist/gphotos-dedup/
 # on Windows: pyinstaller packaging\windows\gphotos_dedup.spec
 ```
+
+A Fedora `.rpm` can be built directly from that PyInstaller output --
+see `packaging/rpm/README.md`.
 
 `czkawka_cli`'s `video` scan additionally needs `ffmpeg`/`ffprobe` on the
 end user's PATH (`dnf install ffmpeg` / `winget install ffmpeg`) -- it's not
@@ -83,11 +92,17 @@ real Google Photos share link or a Windows machine. Before relying on this:
 - **The album-page scraper (`downloader/album_scraper.py` and
   `uploader_detect.py`) has NOT been run against a real Google Photos share
   link** -- there's no network path to photos.google.com from the sandbox
-  this was built in. It's written defensively (multiple fallback selectors,
-  a debug-friendly structure), but Google's page markup is exactly the kind
-  of thing that needs a real link to confirm. Try it against a real shared
-  album and adjust the CSS/ARIA selectors in those two files if items or
-  uploader names aren't being found.
+  this was built in (confirmed: direct requests there fail outright). Its
+  JSON-extraction logic is tested against synthetic fixtures shaped like a
+  real reference scraper's confirmed output (see `tests/test_album_scraper.py`
+  and `tests/test_pipeline.py`), and the bracket-matching JSON extractor was
+  specifically written to handle real (nested-array) data correctly rather
+  than a simplified test shape. What's still unverified against a real
+  album: whether Google always embeds every item up front or paginates very
+  large albums client-side (see the module docstring), and whether uploader
+  names are ever present at all. Try it against a real shared album link
+  and adjust `album_scraper.py`/`uploader_detect.py` if items are missing or
+  no uploader is ever found.
 - **The Windows build has not been produced or run** -- everything was
   built and tested on Linux. `packaging/windows/gphotos_dedup.spec` should
   work the same way `pyinstaller` specs normally do cross-platform (i.e.
