@@ -49,18 +49,23 @@ jobs:
             libdav1d libheif libaom svt-av1-libs rav1e-libs openh264 libvmaf libopenjph openjpeg
 
       - name: Install project
+        # python -m pip, not bare `pip`: in this containerized job,
+        # setup-python's pip script has a shebang pointing at a tool-cache
+        # path that doesn't match where the container actually mounts it
+        # ("cannot execute: required file not found"), confirmed by hitting
+        # it for real -- python -m pip sidesteps the shebang entirely.
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          python -m pip install -e ".[dev]"
 
       - name: Run tests
-        run: pytest
+        run: python -m pytest
 
       - name: Vendor czkawka_cli
         run: python packaging/fetch_czkawka.py --os linux
 
       - name: Build PyInstaller bundle
-        run: pyinstaller --noconfirm packaging/linux/gphotos_dedup.spec
+        run: python -m PyInstaller --noconfirm packaging/linux/gphotos_dedup.spec
 
       - name: Smoke test the built executable
         run: |
