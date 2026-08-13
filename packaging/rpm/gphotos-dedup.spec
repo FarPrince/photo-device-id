@@ -1,5 +1,25 @@
 %global _build_id_links none
 
+# rpmbuild's automatic ELF dependency scanner (find-requires/find-provides)
+# mishandles the hash-suffixed shared-library filenames that PyInstaller
+# bundles from manylinux/auditwheel-repaired wheels (Pillow's vendored
+# libjpeg/liblzma/libpng/libtiff, e.g. libjpeg-31e2ca52.so.62.4.0): it
+# generates the *Requires* for a versioned symbol using the file's full
+# hashed name, but generates the matching *Provides* using a truncated
+# "canonical" name (e.g. libjpeg.so.62) -- so the two never match, even
+# though the file genuinely is present and self-satisfying. Confirmed by
+# building this bundle and running `rpm -i --test` against it: every
+# unresolved dependency reported was one of these internal, hash-suffixed
+# libraries (except libtiff.so.5, a real external need -- see below). Since
+# everything under /usr/lib/gphotos-dedup/ is a self-contained PyInstaller
+# bundle that resolves its own internal cross-references via RPATH at
+# runtime, it doesn't need (and can't reliably use) RPM-level dependency
+# tracking at all, so both scanners are told to skip it entirely; the
+# genuinely-external system dependencies below were hand-verified instead
+# (via PyInstaller's own `Library not found` build warnings).
+%global __requires_exclude_from ^/usr/lib/gphotos-dedup/.*$
+%global __provides_exclude_from ^/usr/lib/gphotos-dedup/.*$
+
 Name:           gphotos-dedup
 Version:        %{?app_version}%{!?app_version:0.1.0}
 Release:        1%{?dist}
@@ -32,7 +52,6 @@ Requires:       xcb-util-keysyms
 Requires:       xcb-util-image
 Requires:       xcb-util-renderutil
 Requires:       pulseaudio-libs
-Requires:       libtiff
 # ffmpeg isn't in Fedora's official repos (patent-encumbered codecs), so
 # this is a soft dependency rather than a hard Requires that would break
 # `dnf install` on a stock system without RPM Fusion enabled. It's needed
@@ -76,5 +95,22 @@ install -m 0644 %{SOURCE1} %{buildroot}/usr/share/applications/gphotos-dedup.des
 /usr/share/applications/gphotos-dedup.desktop
 
 %changelog
+* Wed Aug 12 2026 gphotos-dedup maintainers <noreply@example.invalid> - 0.1.1-1
+- Fix `dnf install`/`rpm -i` failing outright: rpmbuild's automatic ELF
+  dependency scanner mismatches the hash-suffixed shared-library filenames
+  PyInstaller bundles from manylinux/auditwheel-repaired wheels (e.g.
+  Pillow's libjpeg-31e2ca52.so.62.4.0) -- it generates the Requires for a
+  versioned symbol using the file's full hashed name, but the matching
+  Provides using a truncated name, so they never match even though the
+  file is genuinely present and self-satisfying. __requires_exclude_from/
+  __provides_exclude_from now skip /usr/lib/gphotos-dedup/ entirely, since
+  everything under there resolves its own cross-references via RPATH at
+  runtime and doesn't need RPM-level dependency tracking. Confirmed fixed
+  by building this package and running `rpm -i --test` against it.
+- Also fixed the PyInstaller spec unconditionally bundling PySide6's
+  entire Qt6 install (WebEngine/Chromium, Qt3D, Quick/QML, Charts,
+  Bluetooth, VirtualKeyboard, etc.) via a blanket collect_data_files call,
+  none of which this QtWidgets-only app uses. Installed size dropped from
+  ~673 MiB to ~254 MiB.
 * Wed Aug 12 2026 gphotos-dedup maintainers <noreply@example.invalid> - 0.1.0-1
 - Initial packaging.

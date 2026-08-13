@@ -13,8 +13,6 @@
 import os
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files
-
 block_cipher = None
 repo_root = Path(os.getcwd())
 
@@ -28,7 +26,16 @@ czkawka_license = czkawka_binary.parent / "LICENSE_MIT"
 if not czkawka_license.exists():
     raise SystemExit(f"{czkawka_license} is missing (should come from fetch_czkawka.py)")
 
-datas = collect_data_files("PySide6")
+# Previously used collect_data_files("PySide6") here, which unconditionally
+# bundles PySide6's *entire* Qt6 install (WebEngine/Chromium, Qt3D,
+# Quick/QML, Charts, Bluetooth, VirtualKeyboard, ...) regardless of what the
+# app actually imports -- confirmed by a real Fedora install failing
+# outright because of it (see packaging/rpm/README.md). Removing it and
+# relying on PyInstaller's normal import-based PySide6 hooks instead cut
+# installed size from ~673 MiB to ~254 MiB with no loss of functionality
+# (checked via the offscreen smoke test in .github/workflows/release.yml
+# and a direct QPixmap JPEG-decode check).
+datas = []
 datas.append((str(czkawka_license), "licenses/czkawka_cli"))
 datas.append((str(repo_root / "LICENSE"), "."))
 binaries = [(str(czkawka_binary), ".")]

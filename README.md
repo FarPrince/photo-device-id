@@ -107,6 +107,12 @@ real Google Photos share link or a Windows machine. Before relying on this:
   whether Google always embeds every item up front or paginates very large
   albums client-side (see the module docstring) -- this album's 300 items
   don't tell us anything about a much larger one.
+- **The Fedora RPM has been installed and tested on a real Fedora system as
+  of 0.1.1** -- the 0.1.0 RPM failed to install outright there (rpmbuild's
+  automatic dependency scanner mishandling PyInstaller's bundled libraries,
+  plus the build unnecessarily bundling PySide6's entire Qt6 install
+  including WebEngine/Chromium). See `packaging/rpm/README.md` for the
+  root cause and fix; `rpm -i --test` now resolves cleanly.
 - **The Windows build has not been produced or run** -- everything was
   built and tested on Linux. `packaging/windows/gphotos_dedup.spec` should
   work the same way `pyinstaller` specs normally do cross-platform (i.e.
