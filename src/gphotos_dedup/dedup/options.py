@@ -8,6 +8,12 @@ rather than silently swallowing it, and every options class carries an
 ``extra_args`` escape hatch for anything not modeled here -- check the
 bundled binary's own ``--help`` output if a flag stops working after a
 czkawka upgrade.
+
+``ImageHashAlg``'s full member list (including ``VertGradient``,
+``DoubleGradient``, ``Median``) was confirmed directly against the bundled
+12.0.1 binary's own ``-g`` argument-parsing error message, not just the
+docs -- the original three (``Mean``/``Gradient``/``Blockhash``) had missed
+half of what that release actually accepts.
 """
 
 from __future__ import annotations
@@ -34,6 +40,9 @@ class ImageHashAlg(Enum):
     MEAN = "Mean"
     GRADIENT = "Gradient"
     BLOCKHASH = "Blockhash"
+    VERT_GRADIENT = "VertGradient"
+    DOUBLE_GRADIENT = "DoubleGradient"
+    MEDIAN = "Median"
 
 
 @dataclass

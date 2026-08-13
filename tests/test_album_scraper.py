@@ -128,6 +128,34 @@ def test_ignores_malformed_items_but_keeps_valid_ones():
     assert {item.item_id for item in result.items} == {"good-1", "good-2"}
 
 
+def test_parses_creation_time_from_item_timestamp_and_timezone_offset():
+    items = [
+        # entry[2] = epoch ms, entry[4] = signed tz offset in ms (confirmed
+        # shape against a real album; entry[3] is an unrelated hash string).
+        ["item-1", ["https://lh3.googleusercontent.com/photo1", 400, 300], 1785409750415, "hash", -14400000],
+    ]
+    client = _client_for(_page_html(items=items))
+
+    result = fetch_album(
+        "https://photos.google.com/share/xyz", detect_uploaders_flag=False, client=client
+    )
+
+    creation_time = result.items[0].creation_time
+    assert creation_time is not None
+    assert creation_time.utcoffset().total_seconds() == -14400
+    assert creation_time.year == 2026 and creation_time.month == 7 and creation_time.day == 30
+
+
+def test_missing_timestamp_leaves_creation_time_none():
+    client = _client_for(_page_html())  # default ALBUM_ITEMS has no timestamp field
+
+    result = fetch_album(
+        "https://photos.google.com/share/xyz", detect_uploaders_flag=False, client=client
+    )
+
+    assert all(item.creation_time is None for item in result.items)
+
+
 def test_resolves_uploader_name_from_contributor_directory_end_to_end():
     html = _page_html(items=ALBUM_ITEMS_WITH_UPLOADER, album_meta_tail=[None, None, CONTRIBUTOR_RECORD])
     client = _client_for(html)

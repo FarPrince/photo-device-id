@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gphotos-dedup"
-version = "0.1.1"
+version = "0.1.2"
 description = "Download a public Google Photos shared album at full quality and de-duplicate it with czkawka"
 readme = "README.md"
 requires-python = ">=3.11"

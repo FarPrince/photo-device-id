@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtWidgets import QMainWindow, QMessageBox, QStackedWidget
+from PySide6.QtWidgets import QMainWindow, QMessageBox, QProgressBar, QStackedWidget
 
 from ..dedup.czkawka_cli import (
     run_duplicate_scan,
@@ -29,7 +29,7 @@ from .workers import FunctionWorker
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("Shared Album Downloader + Dedup")
+        self.setWindowTitle("Shared Album Downloader (GPhotos)")
         self.resize(1280, 860)
 
         self._album_dir: Path | None = None
@@ -55,6 +55,17 @@ class MainWindow(QMainWindow):
         ):
             self._stack.addWidget(page)
         self.setCentralWidget(self._stack)
+
+        # czkawka_cli runs as a single blocking subprocess call with no
+        # intermediate progress output we can parse reliably, so this is a
+        # busy/indeterminate indicator (bouncing block), not a real percent
+        # complete -- shown next to the status bar's phase message.
+        self._scan_progress_bar = QProgressBar()
+        self._scan_progress_bar.setRange(0, 0)
+        self._scan_progress_bar.setMaximumWidth(160)
+        self._scan_progress_bar.setTextVisible(False)
+        self._scan_progress_bar.hide()
+        self.statusBar().addPermanentWidget(self._scan_progress_bar)
 
         self._download_page.download_complete.connect(self._on_download_complete)
         self._dup_options_page.run_clicked.connect(
@@ -101,6 +112,7 @@ class MainWindow(QMainWindow):
             return
 
         self.statusBar().showMessage(busy_message)
+        self._scan_progress_bar.show()
         self.setEnabled(False)
 
         self._active_worker = FunctionWorker(scan_fn, [self._album_dir], options)
@@ -112,12 +124,14 @@ class MainWindow(QMainWindow):
 
     def _on_scan_complete(self, result: ScanResult, review_page: ReviewPage) -> None:
         self.setEnabled(True)
+        self._scan_progress_bar.hide()
         self.statusBar().clearMessage()
         review_page.set_scan_result(result)
         self._goto(review_page)
 
     def _on_scan_failed(self, message: str) -> None:
         self.setEnabled(True)
+        self._scan_progress_bar.hide()
         self.statusBar().clearMessage()
         if "czkawka_cli" in message.lower():
             QMessageBox.critical(

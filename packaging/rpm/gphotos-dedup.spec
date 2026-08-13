@@ -25,7 +25,13 @@ Version:        %{?app_version}%{!?app_version:0.1.0}
 Release:        1%{?dist}
 Summary:        Download a public Google Photos shared album and de-duplicate it with czkawka
 
-License:        MIT AND LGPL-3.0-only
+# czkawka's heif/raw/avif CLI build additionally bundles several
+# BSD/LGPL-licensed codec libraries (libheif, dav1d, libaom, SVT-AV1,
+# rav1e, openh264, vmaf, OpenJPEG, openjph) so the image scan can decode
+# HEIC photos. Their exact SPDX identifiers haven't been individually
+# audited here -- they're redistributed as prebuilt by czkawka's own
+# official release, the same way czkawka_cli itself already was.
+License:        MIT AND LGPL-3.0-only AND BSD-2-Clause
 URL:            https://github.com/FarPrince/Shared-Albums-Downloader-GPhotos-
 Source0:        gphotos-dedup-%{version}-linux-x86_64.tar.gz
 Source1:        gphotos-dedup.desktop
@@ -95,6 +101,31 @@ install -m 0644 %{SOURCE1} %{buildroot}/usr/share/applications/gphotos-dedup.des
 /usr/share/applications/gphotos-dedup.desktop
 
 %changelog
+* Thu Aug 13 2026 gphotos-dedup maintainers <noreply@example.invalid> - 0.1.2-1
+- Real-world testing against actual downloaded photos (not just synthetic
+  test files) found the duplicate/similar-images/similar-videos scans
+  silently producing zero results: Google serves iPhone-originated photos
+  as HEIC regardless of the requested file extension, and the previously
+  vendored `musl` czkawka_cli build can't decode HEIC at all. Switched to
+  czkawka's `heif_raw_avif` CLI build (Linux only -- no such build exists
+  for Windows as of 12.0.1); confirmed its extra shared-library
+  dependencies (libheif, dav1d, libaom, ...) get bundled automatically and
+  the binary works with LD_LIBRARY_PATH cleared, i.e. genuinely
+  self-contained, not just working by coincidence on the build machine.
+- Fixed downloaded HEIC photos being mislabeled with a .jpg extension
+  (reconcile_extension only corrected image-vs-video mismatches, not
+  same-category ones).
+- Filenames are now based on a per-item timestamp Google's page embeds
+  (confirmed real and plausible against a real album) instead of a
+  generic item_<id> fallback -- original camera filenames aren't exposed
+  by Google's public album view at all, confirmed by finding none in the
+  raw page data.
+- Added the three ImageHashAlg values that were missing from the Similar
+  Images screen (VertGradient, DoubleGradient, Median) -- caught by
+  checking the bundled binary's own argument-parsing error message.
+- Per-photo .json metadata sidecars are no longer written by default.
+- Added a busy indicator during duplicate/similar-image/similar-video
+  scans, and renamed the app to "Shared Album Downloader (GPhotos)".
 * Wed Aug 12 2026 gphotos-dedup maintainers <noreply@example.invalid> - 0.1.1-1
 - Fix `dnf install`/`rpm -i` failing outright: rpmbuild's automatic ELF
   dependency scanner mismatches the hash-suffixed shared-library filenames

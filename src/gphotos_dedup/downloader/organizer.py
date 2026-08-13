@@ -20,14 +20,16 @@ from .media_item import MediaItem, MediaKind
 
 _UNKNOWN_UPLOADER_FOLDER = "Unknown Uploader"
 _DEFAULT_EXTENSIONS = {MediaKind.PHOTO: ".jpg", MediaKind.VIDEO: ".mp4"}
-_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".heic"}
-_VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"}
 _EXTENSION_BY_CONTENT_TYPE = {
     "image/jpeg": ".jpg",
     "image/png": ".png",
     "image/gif": ".gif",
     "image/webp": ".webp",
     "image/heic": ".heic",
+    # Google serves iPhone-originated photos this way even via the "=d"
+    # download URL that produces plain JPEGs for everything else --
+    # confirmed against a real album's actual Content-Type response.
+    "image/heif": ".heic",
     "video/mp4": ".mp4",
     "video/quicktime": ".mov",
     "video/webm": ".webm",
@@ -88,25 +90,22 @@ def _sanitize(name: str) -> str:
 
 
 def reconcile_extension(path: Path, content_type: str | None) -> Path:
-    """We only learn photo-vs-video for certain once the actual bytes come
-    back from the download (see downloader.py); if the extension chosen
-    ahead of time (from a filename Google gave us, or our own guessed
-    default) doesn't match what was actually downloaded, rename the file so
-    it doesn't end up mislabeled -- e.g. a video saved as ``.jpg``."""
-    if not content_type:
+    """We only learn a file's real format for certain once the actual bytes
+    come back from the download (see downloader.py) -- Google's own
+    Content-Type header is ground truth. Whenever it maps to a different
+    extension than what's already on disk, rename to match. This isn't only
+    about the photo/video boundary (e.g. a video saved as ``.jpg``): Google
+    serves some photos (confirmed: iPhone-originated ones) as
+    ``image/heif`` even through the same "=d" URL that returns plain JPEG
+    bytes for everything else, so a same-category image/image mismatch
+    needs exactly the same correction."""
+    if not content_type or not path.exists():
         return path
     content_type = content_type.split(";")[0].strip().lower()
-    is_video_content = content_type.startswith("video/")
-    is_image_content = content_type.startswith("image/")
-    suffix = path.suffix.lower()
-
-    mismatched = (is_video_content and suffix in _IMAGE_EXTENSIONS) or (
-        is_image_content and suffix in _VIDEO_EXTENSIONS
-    )
-    if not mismatched or not path.exists():
+    correct_suffix = _EXTENSION_BY_CONTENT_TYPE.get(content_type)
+    if correct_suffix is None or path.suffix.lower() == correct_suffix:
         return path
 
-    new_suffix = _EXTENSION_BY_CONTENT_TYPE.get(content_type) or (".mp4" if is_video_content else ".jpg")
-    new_path = path.with_suffix(new_suffix)
+    new_path = path.with_suffix(correct_suffix)
     path.rename(new_path)
     return new_path

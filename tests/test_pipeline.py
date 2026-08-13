@@ -1,6 +1,6 @@
 """End-to-end test of the download pipeline (scrape -> plan -> download ->
-reconcile extension -> sidecar) against a fully mocked HTTP transport, so it
-exercises the real code path without needing a live Google Photos link."""
+reconcile extension) against a fully mocked HTTP transport, so it exercises
+the real code path without needing a live Google Photos link."""
 
 from __future__ import annotations
 
@@ -68,10 +68,9 @@ def test_full_pipeline_downloads_and_organizes_files(tmp_path: Path):
     # video-1 was requested at ".../video1=d" first; since the mock always
     # answers with video/mp4 regardless of suffix, the very first attempt's
     # content-type already matches and no "=dv" retry/second write happens.
-    assert any(name.endswith(".jpg") and not name.endswith(".json") for name in downloaded_files)
-    assert any(name.endswith(".mp4") and not name.endswith(".json") for name in downloaded_files)
-    assert any(name.endswith(".jpg.json") for name in downloaded_files)
-    assert any(name.endswith(".mp4.json") for name in downloaded_files)
+    assert any(name.endswith(".jpg") for name in downloaded_files)
+    assert any(name.endswith(".mp4") for name in downloaded_files)
+    assert not any(name.endswith(".json") for name in downloaded_files)
 
     jpeg_path = next(p for p in summary.album_dir.iterdir() if p.suffix == ".jpg")
     assert jpeg_path.read_bytes() == FAKE_JPEG_BYTES

@@ -10,7 +10,6 @@ import httpx
 
 from .album_scraper import AlbumFetchResult, ProgressCallback, fetch_album
 from .downloader import download_item
-from .metadata import write_sidecar
 from .organizer import plan_album_layout, reconcile_extension
 
 
@@ -49,8 +48,7 @@ def download_album(
             progress(f"Downloading {index}/{len(plans)}: {plan.destination.name}")
             try:
                 result = download_item(plan.item, plan.destination, client=client)
-                final_path = reconcile_extension(result.path, result.content_type)
-                write_sidecar(plan.item, final_path)
+                reconcile_extension(result.path, result.content_type)
             except Exception as exc:  # noqa: BLE001 - one bad item shouldn't abort the run
                 failed_items.append(f"{plan.destination.name}: {exc}")
     finally:

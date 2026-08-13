@@ -9,9 +9,21 @@ Bump DEFAULT_TAG deliberately when picking up a new czkawka version, and
 re-check the asset names still match (czkawka's CI packaging has changed
 shape before).
 
-The Linux asset is the ``musl`` build (statically linked, no glibc version
-dependency) rather than the glibc build, so the vendored binary keeps working
-across different Fedora releases without matching build environments.
+The Linux asset is the ``heif_raw_avif`` build (dynamically linked against
+libheif/libdav1d/libaom/etc., not the ``musl`` static build) so that the
+``image`` scan can actually decode HEIC/HEIF photos -- confirmed necessary
+by testing: Google Photos serves iPhone-sourced photos as HEIC even when
+downloaded with a ``.jpg`` name, and the plain musl build's image scanner
+can't open them at all ("the image format could not be determined"),
+silently producing zero similar-image groups for any HEIC-heavy album. The
+extra shared libraries this build depends on (libheif, libdav1d, libaom,
+libSvtAv1Enc, librav1e, libopenh264, libvmaf, libopenjp2, libopenjph, ...)
+get bundled automatically by PyInstaller the same way Qt's libraries do --
+confirmed self-contained by running the built binary with
+``LD_LIBRARY_PATH`` cleared. No such build exists for the Windows CLI (only
+Linux/macOS have a heif/raw/avif CLI asset as of czkawka 12.0.1), so the
+Windows build stays on the plain CLI for now -- HEIC photos on Windows will
+still download fine, just won't get similarity-scanned or previewed.
 
 Usage:
     python packaging/fetch_czkawka.py             # fetch for the current OS
@@ -30,7 +42,7 @@ from pathlib import Path
 
 DEFAULT_TAG = "12.0.1"
 RELEASE_ASSET_BY_OS = {
-    "linux": "linux_czkawka_cli_musl",
+    "linux": "linux_czkawka_cli_heif_raw_avif_x86_64",
     "windows": "windows_czkawka_cli.exe",
 }
 BINARY_NAME_BY_OS = {

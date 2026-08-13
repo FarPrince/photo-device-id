@@ -1,4 +1,4 @@
-# Shared Album Downloader + Dedup
+# Shared Album Downloader (GPhotos)
 
 A desktop app (Fedora + Windows) that:
 
@@ -31,14 +31,32 @@ working reference scraper (see that file's docstring), not guessed. That
 means no Playwright/Chromium dependency (~300MB avoided) and no separate
 browser-install step.
 
-**Uploader attribution is best-effort and may not be available at all.** The
-item data this lightweight fetch reads doesn't include a contributor field
-in the reference shape it was checked against, and it isn't documented or
-guaranteed for anonymous viewers of a public album regardless. If the app
-can't find it for anything in the album, files go straight into
-`Downloads/<Album>/` with no fake "Unknown" folder; if it's found for some
-items but not others, the rest land in `Downloads/<Album>/Unknown Uploader/`.
-The download screen tells you how many items it actually found a name for.
+**Uploader attribution** comes from a contributor directory embedded in the
+same page data as the album name (confirmed against a real album -- see
+`downloader/uploader_detect.py`), matched to each item via a per-item
+back-reference. It's still best-effort: if a given album's page doesn't
+expose it, files go straight into `Downloads/<Album>/` with no fake
+"Unknown" folder; if it's found for some items but not others, the rest
+land in `Downloads/<Album>/Unknown Uploader/`. The download screen tells
+you how many items it actually found a name for.
+
+**Filenames** are date-based (from a per-item timestamp Google's page
+embeds, confirmed against a real album) rather than the original camera
+filename -- Google's public album view doesn't expose original filenames
+to anonymous viewers at all (checked: no `IMG_`/`DSC_`-style names
+anywhere in the page data). No `.json` metadata sidecar is written per
+photo by default; `downloader/metadata.py`'s `write_sidecar` is still
+there if you want one, it's just not called automatically.
+
+**HEIC photos** (Google serves iPhone-originated photos this way even
+through the same download URL that returns plain JPEG for everything
+else) get corrected to a `.heic` extension after download, and the
+bundled `czkawka_cli` is the `heif_raw_avif` build specifically so its
+similar-images scan can actually decode them -- the plain build can't
+open HEIC at all, confirmed by testing both against the same real photos.
+This is Linux-only for now: czkawka doesn't publish a HEIC-capable CLI
+build for Windows as of 12.0.1, so Windows downloads HEIC photos fine but
+can't similarity-scan or preview them.
 
 ## Setup (development)
 
@@ -88,7 +106,16 @@ real Google Photos share link or a Windows machine. Before relying on this:
   `dedup/parser.py`'s docstring for the confirmed JSON shapes). If a future
   czkawka release renames a field, parsing raises `CzkawkaOutputFormatError`
   with the offending JSON fragment rather than silently returning wrong
-  results.
+  results. **As of 0.1.2**, this was also run against real downloaded photos
+  from a live album (not just local test files): the `image` scan silently
+  found zero groups against them with the previously-vendored `musl` build
+  because it can't decode HEIC at all (Google serves iPhone photos as HEIC
+  regardless of file extension) -- switching to the `heif_raw_avif` build
+  fixed it, confirmed by finding real similar/duplicate groups in the same
+  photos both before and after. `ImageHashAlg` was also found to be missing
+  half its real values (`VertGradient`/`DoubleGradient`/`Median`), caught
+  the same way: by checking the bundled binary's own `-g` error message
+  rather than trusting the original docs transcription.
 - **The album-page scraper and uploader detection (`downloader/album_scraper.py`
   and `uploader_detect.py`) HAVE now been run against a real Google Photos
   share link**, a 300-item album: item extraction, album naming, and

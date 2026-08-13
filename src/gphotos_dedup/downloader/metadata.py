@@ -2,11 +2,14 @@
 
 The downloaded file's bytes are the original Google Photos upload untouched,
 so any EXIF/XMP the uploader's camera or app embedded is preserved for free
--- we never re-encode. What Google's page tells us that *isn't* embedded in
-the file (album name, share URL, Google's internal item id, uploader if
-found, description) is written to a same-named ``.json`` sidecar, the same
-approach Google Takeout itself uses, so none of it is lost even when it
-can't be written into the file's own metadata fields.
+-- we never re-encode. ``write_sidecar`` can additionally record what
+Google's page tells us that *isn't* embedded in the file (album name, share
+URL, Google's internal item id, uploader if found, description) as a
+same-named ``.json`` file, the same approach Google Takeout itself uses --
+but the download pipeline doesn't call it by default, since a JSON file
+next to every photo turned out to be more clutter than value for most
+users. ``read_technical_metadata`` still picks one up if it happens to be
+there (e.g. from a version that did write it), it just doesn't require one.
 """
 
 from __future__ import annotations

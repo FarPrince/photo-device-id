@@ -84,3 +84,22 @@ def test_reconcile_extension_handles_missing_content_type(tmp_path: Path):
     path.write_bytes(b"fake jpeg bytes")
 
     assert reconcile_extension(path, None) == path
+
+
+def test_reconcile_extension_renames_heic_saved_with_jpg_extension(tmp_path: Path):
+    # Confirmed against a real album: Google serves iPhone-originated
+    # photos as image/heif even through the "=d" URL, while the app's
+    # default guess for a photo is always .jpg.
+    path = tmp_path / "photo.jpg"
+    path.write_bytes(b"not really a jpeg, actually heic bytes")
+
+    new_path = reconcile_extension(path, "image/heif")
+
+    assert new_path == tmp_path / "photo.heic"
+    assert new_path.exists()
+    assert not path.exists()
+
+
+def test_reconcile_extension_does_nothing_for_missing_file(tmp_path: Path):
+    path = tmp_path / "gone.jpg"
+    assert reconcile_extension(path, "image/heif") == path

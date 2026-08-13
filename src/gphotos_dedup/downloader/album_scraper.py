@@ -27,6 +27,16 @@ shared-album link was reachable from the environment this was built in):
   here for the album id/name also holds a contributor directory, and each
   item's raw tuple carries a back-reference into it. See
   ``uploader_detect.py`` for the confirmed shapes.
+- The reference tuple shape also didn't expose a creation timestamp, but a
+  real fetch showed ``entry[2]`` is a millisecond Unix timestamp (checked
+  against several items: all landed on plausible recent dates, not epoch-0
+  or nonsense) and ``entry[4]`` a signed timezone offset in milliseconds
+  matching it -- used for ``MediaItem.creation_time`` so downloaded files
+  get sensible date-based names (Google doesn't expose original camera
+  filenames to anonymous viewers at all -- verified by searching the raw
+  page for IMG_/DSC_-style patterns and finding none). Only confirmed for
+  photos in one real album; unverified whether it means "taken" vs.
+  "added to album" vs. something else, or whether it holds for videos too.
 
 We also don't get to look at anchor tags or icon overlays anymore to tell
 photos from videos apart the way a browser-driven scrape could -- see
@@ -39,6 +49,7 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 import httpx
@@ -248,6 +259,7 @@ def _parse_item(entry: list, *, album_name: str, share_url: str) -> MediaItem | 
         base_url=base_url,
         width=width,
         height=height,
+        creation_time=_parse_creation_time(_get(entry, 2), _get(entry, 4)),
         album_name=album_name,
         album_share_url=share_url,
         extra={"raw_tuple_length": len(entry) if isinstance(entry, list) else None},
@@ -270,4 +282,14 @@ def _as_int(value) -> int | None:
     try:
         return int(value)
     except (TypeError, ValueError):
+        return None
+
+
+def _parse_creation_time(epoch_ms, tz_offset_ms) -> datetime | None:
+    if not isinstance(epoch_ms, (int, float)):
+        return None
+    tz = timezone(timedelta(milliseconds=tz_offset_ms)) if isinstance(tz_offset_ms, (int, float)) else timezone.utc
+    try:
+        return datetime.fromtimestamp(epoch_ms / 1000, tz=tz)
+    except (OverflowError, OSError, ValueError):
         return None
