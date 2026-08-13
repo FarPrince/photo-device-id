@@ -89,20 +89,24 @@ real Google Photos share link or a Windows machine. Before relying on this:
   czkawka release renames a field, parsing raises `CzkawkaOutputFormatError`
   with the offending JSON fragment rather than silently returning wrong
   results.
-- **The album-page scraper (`downloader/album_scraper.py` and
-  `uploader_detect.py`) has NOT been run against a real Google Photos share
-  link** -- there's no network path to photos.google.com from the sandbox
-  this was built in (confirmed: direct requests there fail outright). Its
-  JSON-extraction logic is tested against synthetic fixtures shaped like a
-  real reference scraper's confirmed output (see `tests/test_album_scraper.py`
-  and `tests/test_pipeline.py`), and the bracket-matching JSON extractor was
-  specifically written to handle real (nested-array) data correctly rather
-  than a simplified test shape. What's still unverified against a real
-  album: whether Google always embeds every item up front or paginates very
-  large albums client-side (see the module docstring), and whether uploader
-  names are ever present at all. Try it against a real shared album link
-  and adjust `album_scraper.py`/`uploader_detect.py` if items are missing or
-  no uploader is ever found.
+- **The album-page scraper and uploader detection (`downloader/album_scraper.py`
+  and `uploader_detect.py`) HAVE now been run against a real Google Photos
+  share link**, a 300-item album: item extraction, album naming, and
+  uploader attribution all confirmed working, matching 300/300 items to
+  their real uploader (all 5 of the album's contributors correctly
+  resolved). Uploader names come from a contributor directory embedded in
+  the same page-data block as the album name/id, keyed to each item via a
+  back-reference in its raw tuple -- see `uploader_detect.py`'s docstring
+  for the confirmed shapes. `tests/test_album_scraper.py` and
+  `tests/test_uploader_detect.py` mirror these real shapes, and the
+  bracket-matching JSON extractor was specifically written to handle real
+  (nested-array) data correctly rather than a simplified test shape. Only
+  one real album has been checked, so the contributor/item matching is
+  content-based (not hard-coded to the exact indices seen there) to stay
+  resilient to layout differences in other albums. What's still unverified:
+  whether Google always embeds every item up front or paginates very large
+  albums client-side (see the module docstring) -- this album's 300 items
+  don't tell us anything about a much larger one.
 - **The Windows build has not been produced or run** -- everything was
   built and tested on Linux. `packaging/windows/gphotos_dedup.spec` should
   work the same way `pyinstaller` specs normally do cross-platform (i.e.

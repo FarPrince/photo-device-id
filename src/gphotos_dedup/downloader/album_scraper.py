@@ -21,9 +21,12 @@ shared-album link was reachable from the environment this was built in):
   "slow", not incomplete, which is why we're treating this as embedded-in-
   full -- but if items are missing for a huge real album, that's the first
   thing to check.
-- Per-item uploader/contributor info: not present in the tuple shape the
-  reference implementation reads (id, url, width, height only). See
-  ``uploader_detect.py``.
+- Per-item uploader/contributor info was assumed absent (the reference
+  implementation's tuple shape only exposed id/url/width/height), but a
+  real album fetch confirmed it IS present: the same ``data[3]`` block read
+  here for the album id/name also holds a contributor directory, and each
+  item's raw tuple carries a back-reference into it. See
+  ``uploader_detect.py`` for the confirmed shapes.
 
 We also don't get to look at anchor tags or icon overlays anymore to tell
 photos from videos apart the way a browser-driven scrape could -- see
@@ -41,7 +44,7 @@ from urllib.parse import urlparse
 import httpx
 
 from .media_item import MediaItem
-from .uploader_detect import detect_uploaders
+from .uploader_detect import build_contributor_directory, detect_uploaders
 
 # We don't know up front which `AF_initDataCallback({key: 'ds:N', ...})`
 # block on the page holds the album data, so every one is tried until one
@@ -92,7 +95,7 @@ def fetch_album(
         response.raise_for_status()
         _check_not_a_signin_or_consent_wall(response)
 
-        album_id, album_name, raw_items = _extract_album_data(response.text)
+        album_id, album_name, raw_items, album_meta = _extract_album_data(response.text)
         progress(f"Album: {album_name!r} -- {len(raw_items)} item(s) listed on the page.")
 
         # Keep raw/parsed entries paired while dropping unparseable ones, so
@@ -113,7 +116,10 @@ def fetch_album(
 
         uploader_items_found = 0
         if detect_uploaders_flag:
-            uploader_items_found = detect_uploaders(raw_items, items, progress=progress)
+            contributor_directory = build_contributor_directory(album_meta)
+            uploader_items_found = detect_uploaders(
+                raw_items, items, contributor_directory, progress=progress
+            )
 
         return AlbumFetchResult(
             album_name=album_name,
@@ -152,7 +158,7 @@ def _check_not_a_signin_or_consent_wall(response: httpx.Response) -> None:
         )
 
 
-def _extract_album_data(html: str) -> tuple[str | None, str, list]:
+def _extract_album_data(html: str) -> tuple[str | None, str, list, list]:
     for data_json in _iter_af_init_data_blocks(html):
         try:
             data = json.loads(data_json)
@@ -172,7 +178,7 @@ def _extract_album_data(html: str) -> tuple[str | None, str, list]:
 
         album_id = _get(album_meta, 0)
         album_name = _get(album_meta, 1) or "Shared Album"
-        return album_id, _sanitize_folder_name(str(album_name)), raw_items
+        return album_id, _sanitize_folder_name(str(album_name)), raw_items, album_meta
 
     raise AlbumAccessError(
         "Couldn't find the album's embedded data on that page. Either the "

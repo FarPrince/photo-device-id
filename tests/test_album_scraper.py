@@ -21,9 +21,43 @@ ALBUM_ITEMS = [
     ["item-2", ["https://lh3.googleusercontent.com/photo2", 800, 600]],
 ]
 
+CONTRIBUTOR_ID = "AF1QipTestContribToken02"
+CONTRIBUTOR_GAIA = "114751704137544757005"
 
-def _page_html(items=ALBUM_ITEMS, album_id="album-abc", album_name="Summer Trip") -> str:
-    data = [None, items, None, [album_id, album_name]]
+# Shape confirmed against a real shared album: [opaque_id, gaia_id_digits,
+# ..., [full_name, 1, None, first_name], ...].
+CONTRIBUTOR_RECORD = [
+    CONTRIBUTOR_ID,
+    CONTRIBUTOR_GAIA,
+    None,
+    None,
+    None,
+    [CONTRIBUTOR_ID, CONTRIBUTOR_GAIA],
+    None,
+    None,
+    None,
+    None,
+    None,
+    ["Alice Smith", 1, None, "Alice"],
+    ["https://example.invalid/pic.jpg"],
+    None,
+    None,
+    None,
+    None,
+    [2],
+]
+
+ALBUM_ITEMS_WITH_UPLOADER = [
+    ["item-1", ["https://lh3.googleusercontent.com/photo1", 400, 300], None, [CONTRIBUTOR_ID]],
+    ["item-2", ["https://lh3.googleusercontent.com/photo2", 800, 600]],
+]
+
+
+def _page_html(
+    items=ALBUM_ITEMS, album_id="album-abc", album_name="Summer Trip", album_meta_tail=None
+) -> str:
+    album_meta = [album_id, album_name, *(album_meta_tail or [])]
+    data = [None, items, None, album_meta]
     return (
         "<html><body>"
         "<script nonce=\"x\">AF_initDataCallback({key: 'ds:1', isError: false, "
@@ -92,3 +126,16 @@ def test_ignores_malformed_items_but_keeps_valid_ones():
     )
 
     assert {item.item_id for item in result.items} == {"good-1", "good-2"}
+
+
+def test_resolves_uploader_name_from_contributor_directory_end_to_end():
+    html = _page_html(items=ALBUM_ITEMS_WITH_UPLOADER, album_meta_tail=[None, None, CONTRIBUTOR_RECORD])
+    client = _client_for(html)
+
+    result = fetch_album("https://photos.google.com/share/xyz", client=client)
+
+    assert result.uploader_items_found == 1
+    item_1 = next(i for i in result.items if i.item_id == "item-1")
+    item_2 = next(i for i in result.items if i.item_id == "item-2")
+    assert item_1.uploader_name == "Alice Smith"
+    assert item_2.uploader_name is None
