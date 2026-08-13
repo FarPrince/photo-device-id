@@ -40,13 +40,23 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install system dependencies (Qt/X11 runtime libs, codec libs for HEIC/AVIF, rpm-build)
+      - name: Install system dependencies (Qt/GTK/X11 runtime libs, codec libs for HEIC/AVIF, rpm-build)
         run: |
           dnf install -y rpm-build \
-            mesa-libEGL mesa-libGL libxkbcommon libxkbcommon-x11 libxcb \
+            mesa-libEGL mesa-libGL libxkbcommon libxkbcommon-x11 libxcb libXrandr \
             xcb-util-cursor xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil \
-            pulseaudio-libs \
+            pulseaudio-libs bzip2-libs \
+            gtk3 \
             libdav1d libheif libaom svt-av1-libs rav1e-libs openh264 libvmaf libopenjph openjpeg
+          # PyInstaller can only bundle a library it can find on this build
+          # machine (same class of issue as the codec libs above). The
+          # portable Python build actions/setup-python downloads has its
+          # bundled _bz2 extension linked against the Debian/Ubuntu bzip2
+          # soname (libbz2.so.1.0), which Fedora's own bzip2-libs package
+          # doesn't provide under that exact name (it ships libbz2.so.1)
+          # -- confirmed by hitting this for real. A compatibility symlink
+          # is enough for PyInstaller's dependency scan to find it.
+          ln -sf /usr/lib64/libbz2.so.1 /usr/lib64/libbz2.so.1.0
 
       - name: Install project
         # python -m pip, not bare `pip`: in this containerized job,
