@@ -3,6 +3,7 @@ into the single "fetch + download everything" operation the GUI triggers."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,6 +12,12 @@ import httpx
 from .album_scraper import AlbumFetchResult, ProgressCallback, fetch_album
 from .downloader import download_item
 from .organizer import plan_album_layout, reconcile_extension
+
+ItemProgressCallback = Callable[[int, int], None]
+"""(items_completed_so_far, total_items) -- for driving a real, determinate
+progress bar. Fired once per item, after that item finishes (success or
+failure), once the total is known (i.e. not during the fetch phase, where
+the total item count isn't settled yet)."""
 
 
 @dataclass
@@ -27,11 +34,13 @@ def download_album(
     *,
     detect_uploaders_flag: bool = True,
     progress: ProgressCallback | None = None,
+    on_item_progress: ItemProgressCallback | None = None,
     client: httpx.Client | None = None,
 ) -> AlbumDownloadSummary:
     """``client`` is an injection point for tests (e.g. httpx.MockTransport);
     real callers should leave it unset and let this manage its own."""
     progress = progress or (lambda _msg: None)
+    on_item_progress = on_item_progress or (lambda _current, _total: None)
     owns_client = client is None
     client = client or httpx.Client(timeout=60.0, follow_redirects=True)
 
@@ -51,6 +60,7 @@ def download_album(
                 reconcile_extension(result.path, result.content_type)
             except Exception as exc:  # noqa: BLE001 - one bad item shouldn't abort the run
                 failed_items.append(f"{plan.destination.name}: {exc}")
+            on_item_progress(index, len(plans))
     finally:
         if owns_client:
             client.close()

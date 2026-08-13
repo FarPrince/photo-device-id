@@ -18,7 +18,7 @@ from pathlib import Path
 
 from .media_item import MediaItem, MediaKind
 
-_UNKNOWN_UPLOADER_FOLDER = "Unknown Uploader"
+UNKNOWN_UPLOADER_FOLDER = "Unknown Uploader"
 _DEFAULT_EXTENSIONS = {MediaKind.PHOTO: ".jpg", MediaKind.VIDEO: ".mp4"}
 _EXTENSION_BY_CONTENT_TYPE = {
     "image/jpeg": ".jpg",
@@ -50,13 +50,13 @@ def plan_album_layout(
     downloads_dir: Path,
 ) -> list[PlannedDownload]:
     any_uploader_known = any(item.uploader_name for item in items)
-    album_dir = downloads_dir / _sanitize(album_name)
+    album_dir = downloads_dir / sanitize_name(album_name)
 
     used_names: set[Path] = set()
     plans: list[PlannedDownload] = []
     for item in items:
         if any_uploader_known:
-            subfolder = _sanitize(item.uploader_name) if item.uploader_name else _UNKNOWN_UPLOADER_FOLDER
+            subfolder = sanitize_name(item.uploader_name) if item.uploader_name else UNKNOWN_UPLOADER_FOLDER
             target_dir = album_dir / subfolder
         else:
             target_dir = album_dir
@@ -68,7 +68,7 @@ def plan_album_layout(
 
 
 def _unique_filename(item: MediaItem, target_dir: Path, used_names: set[Path]) -> str:
-    base_name = _sanitize(item.filename) if item.filename else None
+    base_name = sanitize_name(item.filename) if item.filename else None
     if not base_name:
         timestamp = item.creation_time.strftime("%Y%m%d_%H%M%S") if item.creation_time else "item"
         extension = _DEFAULT_EXTENSIONS[item.kind]
@@ -84,7 +84,7 @@ def _unique_filename(item: MediaItem, target_dir: Path, used_names: set[Path]) -
     return candidate.name
 
 
-def _sanitize(name: str) -> str:
+def sanitize_name(name: str) -> str:
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip().strip(".")
     return name or "untitled"
 

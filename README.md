@@ -4,7 +4,16 @@ A desktop app (Fedora + Windows) that:
 
 1. Downloads every photo/video from a **public** Google Photos shared-album
    link at original quality, with as much metadata as possible, into
-   `Downloads/<Album Name>/<Uploader Name>/...`.
+   `Downloads/<Album Name>/<Uploader Name>/...`. Google's anonymous share
+   page only exposes the first ~300 items server-side for larger albums
+   (see "Why no Google sign-in" below) -- for those, use Google's own
+   "Download all" while signed in to get everything yourself, then point
+   the app's "organize an already-downloaded folder" mode at that folder
+   instead: it groups files by camera make/model (read from each photo's
+   own EXIF), shows you the first photo from each device, and lets you
+   type in who took it, then sorts everything into
+   `<destination>/<Name>/...` (copies only -- your original download is
+   never modified).
 2. Runs a bundled copy of [czkawka](https://github.com/qarmin/czkawka) --
    first to find exact duplicate files, then similar images, then similar
    videos -- letting you tune each scan's settings before it runs.
@@ -30,6 +39,18 @@ just does one plain HTTP GET and parses that -- confirmed against a real,
 working reference scraper (see that file's docstring), not guessed. That
 means no Playwright/Chromium dependency (~300MB avoided) and no separate
 browser-install step.
+
+**Confirmed ~300-item cap on larger albums.** Google's public share page
+only embeds the first ~300 items server-side; the rest load client-side
+via an internal `batchexecute` RPC that only fires for a real, *signed-in*
+browser session -- confirmed against a real 637-item album (consistently
+returned exactly 300), and confirmed that even a real headless browser
+scrolled to the bottom doesn't trigger it while anonymous (see
+`downloader/album_scraper.py`'s module docstring for the full
+investigation, including why Google's own Photos Library/Picker APIs
+don't offer a way around this either). For albums under the cap this is a
+non-issue; for larger ones, use the "organize an already-downloaded
+folder" mode described above.
 
 **Uploader attribution** comes from a contributor directory embedded in the
 same page data as the album name (confirmed against a real album -- see
@@ -130,10 +151,18 @@ real Google Photos share link or a Windows machine. Before relying on this:
   (nested-array) data correctly rather than a simplified test shape. Only
   one real album has been checked, so the contributor/item matching is
   content-based (not hard-coded to the exact indices seen there) to stay
-  resilient to layout differences in other albums. What's still unverified:
-  whether Google always embeds every item up front or paginates very large
-  albums client-side (see the module docstring) -- this album's 300 items
-  don't tell us anything about a much larger one.
+  resilient to layout differences in other albums. The ~300-item anonymous
+  cap mentioned above is now a confirmed limitation, not a guess -- checked
+  against the same album regrown to 637 items.
+- **The "organize an already-downloaded folder" mode (`downloader/device_organizer.py`)
+  has been run against that same real 637-item album** (635 files actually
+  present at scan time), downloaded in full via Google's own "Download
+  all": `scan_devices` read every file's EXIF with `exifread` (which,
+  unlike plain Pillow, correctly opens HEIC) with zero read errors,
+  cleanly grouping them into 5 real camera clusters plus an "Unknown
+  device" bucket for files with no EXIF. `organize_by_device` then copied
+  all 635 files into per-person folders with zero failures, and the
+  original source folder was confirmed untouched afterward.
 - **The Fedora RPM has been installed and tested on a real Fedora system as
   of 0.1.1** -- the 0.1.0 RPM failed to install outright there (rpmbuild's
   automatic dependency scanner mishandling PyInstaller's bundled libraries,

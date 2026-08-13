@@ -74,3 +74,18 @@ def test_full_pipeline_downloads_and_organizes_files(tmp_path: Path):
 
     jpeg_path = next(p for p in summary.album_dir.iterdir() if p.suffix == ".jpg")
     assert jpeg_path.read_bytes() == FAKE_JPEG_BYTES
+
+
+def test_on_item_progress_reports_completed_and_total(tmp_path: Path):
+    client = httpx.Client(transport=httpx.MockTransport(_handler))
+    calls: list[tuple[int, int]] = []
+
+    download_album(
+        "https://photos.google.com/share/xyz",
+        tmp_path,
+        detect_uploaders_flag=False,
+        client=client,
+        on_item_progress=lambda completed, total: calls.append((completed, total)),
+    )
+
+    assert calls == [(1, 2), (2, 2)]

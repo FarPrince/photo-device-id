@@ -11,16 +11,28 @@ rather than fetching it client-side, so a real browser isn't needed to read
 it. This was confirmed by inspecting a working reference implementation
 (github.com/lefuturiste/google-photos-album-crawler) rather than guessed.
 
-Two things about this approach are still genuinely unverified (no real
-shared-album link was reachable from the environment this was built in):
+**Confirmed limitation, not a bug**: for a large album, Google's public
+share page only embeds the first ~300 items server-side -- confirmed
+against a real 637-item album where this consistently returned exactly
+300. The rest load client-side via an internal, undocumented
+``batchexecute`` RPC (``rpcids=snAcKc``) that a real browser's JS
+constructs when the user scrolls -- confirmed by inspecting live network
+traffic. This was tried: even a real headless browser, scrolled
+programmatically all the way to the bottom of the loaded grid, does not
+trigger it to load more, because the RPC apparently requires a signed-in
+session -- an anonymous share-link viewer (browser or not) is capped at
+whatever Google embeds up front. Google's own supported APIs don't help
+either: the Photos Library API's shared-album listing has returned `403`
+since March 2025 (signed in or not), and its replacement (the Picker API)
+is a manual, one-item-at-a-time picker with no bulk "list this album"
+call. The only way to get everything is Google's own "Download all" while
+signed in, the same way a user would by hand -- see
+``downloader/device_organizer.py`` for organizing a folder downloaded that
+way.
 
-- Whether Google always embeds *every* item up front, or only a first page
-  for very large albums with the rest loaded client-side via their internal
-  "batchexecute" RPC as the user scrolls. The reference implementation above
-  makes no attempt at pagination and its docs only warn that big albums are
-  "slow", not incomplete, which is why we're treating this as embedded-in-
-  full -- but if items are missing for a huge real album, that's the first
-  thing to check.
+One more thing that's still genuinely unverified (only one real album has
+been checked):
+
 - Per-item uploader/contributor info was assumed absent (the reference
   implementation's tuple shape only exposed id/url/width/height), but a
   real album fetch confirmed it IS present: the same ``data[3]`` block read

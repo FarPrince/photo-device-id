@@ -25,6 +25,13 @@ czkawka_license = czkawka_binary.parent / "LICENSE_MIT"
 if not czkawka_license.exists():
     raise SystemExit(f"{czkawka_license} is missing (should come from fetch_czkawka.py)")
 
+app_icon = repo_root / "packaging" / "icons" / "gphotos-dedup.png"
+if not app_icon.exists():
+    raise SystemExit(f"{app_icon} is missing.")
+app_icon_ico = repo_root / "packaging" / "icons" / "gphotos-dedup.ico"
+if not app_icon_ico.exists():
+    raise SystemExit(f"{app_icon_ico} is missing.")
+
 # Previously used collect_data_files("PySide6") here, which unconditionally
 # bundles PySide6's *entire* Qt6 install (WebEngine/Chromium, Qt3D,
 # Quick/QML, Charts, Bluetooth, VirtualKeyboard, ...) regardless of what the
@@ -36,6 +43,7 @@ if not czkawka_license.exists():
 datas = []
 datas.append((str(czkawka_license), "licenses/czkawka_cli"))
 datas.append((str(repo_root / "LICENSE"), "."))
+datas.append((str(app_icon), "."))
 binaries = [(str(czkawka_binary), ".")]
 
 a = Analysis(
@@ -62,6 +70,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,
+    icon=str(app_icon_ico),
 )
 
 coll = COLLECT(

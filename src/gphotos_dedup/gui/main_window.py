@@ -16,6 +16,7 @@ from ..dedup.czkawka_cli import (
 )
 from ..dedup.models import ScanResult
 from ..downloader.pipeline import AlbumDownloadSummary
+from .pages.device_organize_page import DeviceOrganizePage
 from .pages.download_page import DownloadPage
 from .pages.review_page import ReviewPage
 from .pages.scan_options_page import (
@@ -23,6 +24,7 @@ from .pages.scan_options_page import (
     SimilarImagesOptionsPage,
     SimilarVideosOptionsPage,
 )
+from .resources import app_icon
 from .workers import FunctionWorker
 
 
@@ -30,12 +32,14 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Shared Album Downloader (GPhotos)")
+        self.setWindowIcon(app_icon())
         self.resize(1280, 860)
 
         self._album_dir: Path | None = None
         self._active_worker: FunctionWorker | None = None
 
         self._download_page = DownloadPage()
+        self._device_organize_page = DeviceOrganizePage()
         self._dup_options_page = DuplicateOptionsPage()
         self._dup_review_page = ReviewPage("Continue to similar images ->")
         self._image_options_page = SimilarImagesOptionsPage()
@@ -46,6 +50,7 @@ class MainWindow(QMainWindow):
         self._stack = QStackedWidget()
         for page in (
             self._download_page,
+            self._device_organize_page,
             self._dup_options_page,
             self._dup_review_page,
             self._image_options_page,
@@ -68,6 +73,13 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self._scan_progress_bar)
 
         self._download_page.download_complete.connect(self._on_download_complete)
+        self._download_page.organize_instead.connect(
+            lambda: self._goto(self._device_organize_page)
+        )
+        self._device_organize_page.back_to_download.connect(
+            lambda: self._goto(self._download_page)
+        )
+        self._device_organize_page.organize_complete.connect(self._on_organize_complete)
         self._dup_options_page.run_clicked.connect(
             lambda options: self._run_scan_phase(
                 "Scanning for duplicate files...", run_duplicate_scan, options, self._dup_review_page
@@ -98,6 +110,10 @@ class MainWindow(QMainWindow):
 
     def _on_download_complete(self, summary: AlbumDownloadSummary) -> None:
         self._album_dir = summary.album_dir
+        self._goto(self._dup_options_page)
+
+    def _on_organize_complete(self, destination: Path) -> None:
+        self._album_dir = destination
         self._goto(self._dup_options_page)
 
     def _run_scan_phase(

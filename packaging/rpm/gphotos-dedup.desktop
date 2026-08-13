@@ -3,6 +3,6 @@ Type=Application
 Name=Shared Album Downloader (GPhotos)
 Comment=Download a public Google Photos shared album and find duplicates with czkawka
 Exec=gphotos-dedup
-Icon=image-x-generic
+Icon=gphotos-dedup
 Terminal=false
 Categories=Graphics;Photography;Utility;

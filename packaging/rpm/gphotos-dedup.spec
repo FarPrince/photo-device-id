@@ -57,6 +57,7 @@ URL:            https://github.com/FarPrince/Shared-Albums-Downloader-GPhotos-
 Source0:        gphotos-dedup-%{version}-linux-x86_64.tar.gz
 Source1:        gphotos-dedup.desktop
 Source2:        gphotos-dedup-launcher.sh
+Source3:        gphotos-dedup.png
 
 BuildArch:      x86_64
 # This packages a self-contained PyInstaller bundle (its own Python
@@ -116,12 +117,36 @@ install -m 0755 %{SOURCE2} %{buildroot}/usr/bin/gphotos-dedup
 mkdir -p %{buildroot}/usr/share/applications
 install -m 0644 %{SOURCE1} %{buildroot}/usr/share/applications/gphotos-dedup.desktop
 
+mkdir -p %{buildroot}/usr/share/icons/hicolor/256x256/apps
+install -m 0644 %{SOURCE3} %{buildroot}/usr/share/icons/hicolor/256x256/apps/gphotos-dedup.png
+
 %files
 /usr/lib/gphotos-dedup/
 /usr/bin/gphotos-dedup
 /usr/share/applications/gphotos-dedup.desktop
+/usr/share/icons/hicolor/256x256/apps/gphotos-dedup.png
 
 %changelog
+* Thu Aug 13 2026 gphotos-dedup maintainers <noreply@example.invalid> - 0.1.3-1
+- Confirmed (against a real album regrown to 637 items) that Google's
+  anonymous public share page caps out at ~300 items server-side, and that
+  neither a bundled headless browser nor Google OAuth sign-in can get past
+  it: the client-side pagination RPC only fires for a signed-in session,
+  and Google's own APIs no longer offer any bulk way to list an existing
+  shared album's contents either way. Added a new "organize an
+  already-downloaded folder" mode instead: point it at a folder you
+  downloaded yourself (e.g. via Google's own "Download all" while signed
+  in), and it groups files by camera make/model read from each photo's own
+  EXIF, shows the first photo from each device plus its filename/device
+  info, and lets you type in who took it -- matching files then get
+  copied (never moved) into per-person folders. Verified against the same
+  637-item album: 635 files scanned with zero read errors, correctly
+  clustered into 5 real camera groups, all copied with zero failures, and
+  the original download left untouched.
+- Added the app's icon (window icon, .desktop entry, taskbar/hicolor
+  icon).
+- The download screen's progress bar is now a real numeric N/total
+  indicator instead of a busy spinner, updated per finished item.
 * Thu Aug 13 2026 gphotos-dedup maintainers <noreply@example.invalid> - 0.1.2-1
 - Real-world testing against actual downloaded photos (not just synthetic
   test files) found the duplicate/similar-images/similar-videos scans

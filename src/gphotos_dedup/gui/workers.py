@@ -10,6 +10,7 @@ from PySide6.QtCore import QThread, Signal
 
 class FunctionWorker(QThread):
     progress = Signal(str)
+    item_progress = Signal(int, int)  # (completed, total) -- for a determinate progress bar
     finished_ok = Signal(object)
     failed = Signal(str)
 
@@ -29,3 +30,6 @@ class FunctionWorker(QThread):
 
     def report_progress(self, message: str) -> None:
         self.progress.emit(message)
+
+    def report_item_progress(self, completed: int, total: int) -> None:
+        self.item_progress.emit(completed, total)

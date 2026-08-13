@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPlainTextEdit,
+    QProgressBar,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -24,6 +25,7 @@ from ..workers import FunctionWorker
 
 class DownloadPage(QWidget):
     download_complete = Signal(object)  # AlbumDownloadSummary
+    organize_instead = Signal()
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -31,6 +33,12 @@ class DownloadPage(QWidget):
 
         title = QLabel("Step 0: Download a shared album")
         title.setStyleSheet("font-weight: bold; font-size: 14pt;")
+
+        organize_instead_button = QPushButton(
+            "Already downloaded the album yourself? Organize that folder instead ->"
+        )
+        organize_instead_button.setFlat(True)
+        organize_instead_button.clicked.connect(self.organize_instead.emit)
 
         self._url_input = QLineEdit()
         self._url_input.setPlaceholderText("https://photos.app.goo.gl/... (must be a public share link)")
@@ -50,17 +58,23 @@ class DownloadPage(QWidget):
         self._fetch_button = QPushButton("Fetch && Download")
         self._fetch_button.clicked.connect(self._start_download)
 
+        self._progress_bar = QProgressBar()
+        self._progress_bar.setRange(0, 0)  # indeterminate until the item count is known
+        self._progress_bar.hide()
+
         self._log = QPlainTextEdit()
         self._log.setReadOnly(True)
 
         layout = QVBoxLayout(self)
         layout.addWidget(title)
+        layout.addWidget(organize_instead_button)
         layout.addWidget(QLabel("Shared album link:"))
         layout.addWidget(self._url_input)
         layout.addWidget(QLabel("Save into:"))
         layout.addLayout(dir_row)
         layout.addWidget(self._detect_uploaders_checkbox)
         layout.addWidget(self._fetch_button)
+        layout.addWidget(self._progress_bar)
         layout.addWidget(self._log, stretch=1)
 
     def _browse_downloads_dir(self) -> None:
@@ -76,6 +90,8 @@ class DownloadPage(QWidget):
 
         self._fetch_button.setEnabled(False)
         self._log.clear()
+        self._progress_bar.setRange(0, 0)  # back to indeterminate: fetching, count not known yet
+        self._progress_bar.show()
 
         self._worker = FunctionWorker(
             download_album,
@@ -83,8 +99,10 @@ class DownloadPage(QWidget):
             Path(self._downloads_dir_input.text()),
             detect_uploaders_flag=self._detect_uploaders_checkbox.isChecked(),
             progress=self._threadsafe_progress,
+            on_item_progress=self._threadsafe_item_progress,
         )
         self._worker.progress.connect(self._append_log)
+        self._worker.item_progress.connect(self._on_item_progress)
         self._worker.finished_ok.connect(self._on_success)
         self._worker.failed.connect(self._on_failure)
         self._worker.start()
@@ -96,11 +114,21 @@ class DownloadPage(QWidget):
         if self._worker is not None:
             self._worker.report_progress(message)
 
+    def _threadsafe_item_progress(self, completed: int, total: int) -> None:
+        if self._worker is not None:
+            self._worker.report_item_progress(completed, total)
+
+    def _on_item_progress(self, completed: int, total: int) -> None:
+        if self._progress_bar.maximum() != total:
+            self._progress_bar.setRange(0, total)
+        self._progress_bar.setValue(completed)
+
     def _append_log(self, message: str) -> None:
         self._log.appendPlainText(message)
 
     def _on_success(self, summary: AlbumDownloadSummary) -> None:
         self._fetch_button.setEnabled(True)
+        self._progress_bar.hide()
         self._append_log(f"Uploader info found for {summary.uploader_items_found}/{summary.item_count} item(s).")
         if summary.failed_items:
             self._append_log(f"{len(summary.failed_items)} item(s) failed:")
@@ -110,4 +138,5 @@ class DownloadPage(QWidget):
 
     def _on_failure(self, message: str) -> None:
         self._fetch_button.setEnabled(True)
+        self._progress_bar.hide()
         self._append_log(f"Error: {message}")

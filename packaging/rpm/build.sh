@@ -34,6 +34,7 @@ tar -C "$tarball_root" -czf "$tarball" gphotos-dedup
 
 cp "$repo_root/packaging/rpm/gphotos-dedup.desktop" "$rpmbuild_root/SOURCES/"
 cp "$repo_root/packaging/rpm/gphotos-dedup-launcher.sh" "$rpmbuild_root/SOURCES/"
+cp "$repo_root/packaging/icons/gphotos-dedup.png" "$rpmbuild_root/SOURCES/"
 
 rpmbuild \
     --define "_topdir $rpmbuild_root" \
