@@ -14,19 +14,39 @@ permissions:
 
 jobs:
   linux-rpm:
+    # Fedora, not ubuntu-latest: this vendors czkawka's heif_raw_avif CLI
+    # build so the app can actually decode HEIC (see packaging/fetch_czkawka.py's
+    # docstring), which pulls in libheif/libdav1d/libaom/libSvtAv1Enc/librav1e/
+    # libvmaf/openh264/openjph as PyInstaller-bundled dependencies. Confirmed
+    # by hitting this for real: on ubuntu-latest, apt doesn't have libvmaf at
+    # all and only has an incompatible older libSvtAv1Enc, so several of these
+    # silently failed to bundle and the resulting czkawka_cli couldn't even
+    # start on a real machine that didn't happen to already have them
+    # installed system-wide. Fedora (which also matches this app's actual
+    # target OS) has all of them at the right versions in its own official
+    # repos (fedora/updates, plus the officially-blessed, enabled-by-default
+    # fedora-cisco-openh264 repo for the one patent-licensed one) -- no
+    # RPM Fusion or other third-party repo needed, checked package by package.
     runs-on: ubuntu-latest
+    container:
+      image: fedora:41
     steps:
+      - name: Install git (container image doesn't include it)
+        run: dnf install -y git-core tar gzip findutils
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Install system dependencies (Qt runtime libs for build-time smoke test, rpm-build)
+      - name: Install system dependencies (Qt/X11 runtime libs, codec libs for HEIC/AVIF, rpm-build)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y rpm libegl1 libgl1 libxkbcommon0 libxcb-cursor0 \
-            libpulse0 libpulse-mainloop-glib0
+          dnf install -y rpm-build \
+            mesa-libEGL mesa-libGL libxkbcommon libxkbcommon-x11 libxcb \
+            xcb-util-cursor xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil \
+            pulseaudio-libs \
+            libdav1d libheif libaom svt-av1-libs rav1e-libs openh264 libvmaf libopenjph openjpeg
 
       - name: Install project
         run: |

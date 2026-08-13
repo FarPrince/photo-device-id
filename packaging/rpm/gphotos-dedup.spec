@@ -1,4 +1,11 @@
 %global _build_id_links none
+# The payload is a prebuilt PyInstaller bundle, not something rpmbuild
+# compiles itself, so there's no matching source/debug info for it to
+# extract -- confirmed by hitting rpmbuild's debuginfo generation choking
+# on PyInstaller's binaries ("illformed file", empty debugsourcefiles.list)
+# when building this locally. Disabling it is the standard fix for
+# packaging prebuilt binaries this way.
+%global debug_package %{nil}
 
 # rpmbuild's automatic ELF dependency scanner (find-requires/find-provides)
 # mishandles the hash-suffixed shared-library filenames that PyInstaller
