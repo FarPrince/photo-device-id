@@ -1,29 +1,33 @@
-"""Organizes an already-downloaded folder of photos/videos by camera device.
+"""Organizes a folder of photos/videos by camera device.
 
-For albums too large for the anonymous share-link scraper to see in full
-(see ``album_scraper.py``'s module docstring for the confirmed ~300-item
-cap and why a headless browser or Google sign-in don't help), the only
-reliable way to get every item is Google's own "Download all" while
-signed in -- the same way a user would do by hand. This module takes it
-from there: given that flat folder, cluster files by their own embedded
-EXIF camera Make/Model (no network, no scraping, no dependency on the
-album not having changed since the download) and let the user assign a
-name to each detected device, then copy files into per-person folders.
+Clusters files by their own embedded EXIF camera Make/Model (no network,
+no scraping) and lets the user assign a name to each detected device, then
+copies files into per-person folders.
 
 Confirmed against a real 637-file album (using ``exifread``, already a
 dependency -- it reads HEIC correctly, unlike plain Pillow, which failed
 to open every one of the 304 HEIC files in the same test with "image file
 is truncated"): 0 read errors, 5 clean device clusters for a 6-person
-family album (most adults carry exactly one phone). A cross-referencing
-approach (matching local EXIF timestamps against the scraper's
-uploader-attributed items) was tried first and dropped: the album is a
-live, growing collection, so a scrape taken now isn't the same set of
-items that existed when an earlier manual download happened, making any
-timestamp-based cross-reference between the two fundamentally unreliable.
+family album (most adults carry exactly one phone).
+
+**Same model, different people**: checked a real 6-person family album for
+any EXIF field that could tell two same-model phones apart (e.g. two
+people both carrying an iPhone 17 Pro Max) -- there isn't one. Google's
+downloaded files carry no ``BodySerialNumber``, ``LensSerialNumber``,
+``CameraOwnerName``, ``ImageUniqueID``, or GPS tags at all (stripped
+somewhere in Google's export, or never written by the phone to begin
+with). Apple's proprietary MakerNote block does contain UUID-looking
+values (e.g. tag ``0x0020``), but confirmed these differ file-to-file even
+within the same device -- they're per-photo/per-burst content identifiers
+(used to pair Live Photo stills with their video half), not a persistent
+per-device serial. So grouping by make/model is the finest-grained split
+this data supports; telling two people's identical phones apart is a
+by-eye job, which is what the GUI's next-photo button is for.
 """
 
 from __future__ import annotations
 
+import re
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -31,7 +35,7 @@ from pathlib import Path
 
 import exifread
 
-from .organizer import UNKNOWN_UPLOADER_FOLDER, sanitize_name
+UNKNOWN_UPLOADER_FOLDER = "Unknown Uploader"
 
 _IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".heic"}
 _VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"}
@@ -42,6 +46,11 @@ DeviceKey = tuple[str | None, str | None]
 
 ItemProgressCallback = Callable[[int, int], None]
 """(items_completed_so_far, total_items)."""
+
+
+def sanitize_name(name: str) -> str:
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip().strip(".")
+    return name or "untitled"
 
 
 @dataclass
@@ -58,6 +67,11 @@ class DeviceGroup:
     def representative_file(self) -> Path:
         """The file to preview in the GUI -- just the first one found."""
         return self.files[0]
+
+    def file_at(self, index: int) -> Path:
+        """Preview file at ``index``, wrapping around so "next"/"previous"
+        cycling never runs off either end of the group."""
+        return self.files[index % len(self.files)]
 
     @property
     def label(self) -> str:
@@ -114,8 +128,7 @@ def organize_by_device(
     """Copies (never moves -- the source folder is always left untouched)
     every file in each group into ``destination_dir/<assigned name>/``. A
     group with no assignment (blank, or missing from ``assignments``) goes
-    to ``organizer.UNKNOWN_UPLOADER_FOLDER``, matching the same convention
-    the download pipeline already uses for unattributed items."""
+    to ``UNKNOWN_UPLOADER_FOLDER``."""
     progress = progress or (lambda _current, _total: None)
     total = sum(len(group.files) for group in groups)
     completed = 0

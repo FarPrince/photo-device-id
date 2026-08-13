@@ -44,15 +44,10 @@
 Name:           gphotos-dedup
 Version:        %{?app_version}%{!?app_version:0.1.0}
 Release:        1%{?dist}
-Summary:        Download a public Google Photos shared album and de-duplicate it with czkawka
+Summary:        Group a folder of photos/videos by the camera that took them
 
-# czkawka's heif/raw/avif CLI build additionally bundles several
-# BSD/LGPL-licensed codec libraries (libheif, dav1d, libaom, SVT-AV1,
-# rav1e, openh264, vmaf, OpenJPEG, openjph) so the image scan can decode
-# HEIC photos. Their exact SPDX identifiers haven't been individually
-# audited here -- they're redistributed as prebuilt by czkawka's own
-# official release, the same way czkawka_cli itself already was.
-License:        MIT AND LGPL-3.0-only AND BSD-2-Clause
+# LGPL-3.0-only covers PySide6's private Qt6 build, bundled by PyInstaller.
+License:        MIT AND LGPL-3.0-only
 URL:            https://github.com/FarPrince/Shared-Albums-Downloader-GPhotos-
 Source0:        gphotos-dedup-%{version}-linux-x86_64.tar.gz
 Source1:        gphotos-dedup.desktop
@@ -83,22 +78,20 @@ Requires:       pulseaudio-libs
 # ffmpeg isn't in Fedora's official repos (patent-encumbered codecs), so
 # this is a soft dependency rather than a hard Requires that would break
 # `dnf install` on a stock system without RPM Fusion enabled. It's needed
-# for this app's own video preview AND for czkawka's similar-videos scan --
-# see README.md.
+# for this app's own video preview (Qt Multimedia) -- see README.md.
 Recommends:     ffmpeg-free
 
 %description
-Downloads every photo/video from a public Google Photos shared-album link
-at original quality into Downloads/<Album>/<Uploader>/, then runs a bundled
-czkawka_cli through duplicate/similar-image/similar-video scans with a GUI
-to review and confirm matches before deleting anything (always to the OS
-trash). See the project README for details and known limitations.
+Points at a folder of photos/videos you've already downloaded (e.g. via
+Google Photos' own "Download all") and groups them by the camera
+make/model read from each file's EXIF data. Shows the first photo from
+each device group plus its filename/device info, and lets you type in who
+took it -- matching files then get copied (never moved) into per-person
+folders. See the project README for details and known limitations.
 
-This package bundles czkawka_cli (MIT-licensed, see
-/usr/lib/gphotos-dedup/_internal/licenses/czkawka_cli/LICENSE_MIT) and
-PySide6's private Qt6 build (LGPL-3.0-only). This project's own license is
-at /usr/lib/gphotos-dedup/_internal/LICENSE once packaged, and in the
-source repository's top-level LICENSE file.
+This package bundles PySide6's private Qt6 build (LGPL-3.0-only). This
+project's own license is at /usr/lib/gphotos-dedup/_internal/LICENSE once
+packaged, and in the source repository's top-level LICENSE file.
 
 %prep
 %setup -q -n gphotos-dedup
@@ -127,6 +120,30 @@ install -m 0644 %{SOURCE3} %{buildroot}/usr/share/icons/hicolor/256x256/apps/gph
 /usr/share/icons/hicolor/256x256/apps/gphotos-dedup.png
 
 %changelog
+* Thu Aug 13 2026 gphotos-dedup maintainers <noreply@example.invalid> - 0.1.4-1
+- Renamed the app to "Photo Device ID" and removed the Google Photos
+  album downloader and bundled czkawka duplicate/similar-file scanner
+  entirely -- the app is now solely the "organize a folder by device"
+  tool added in 0.1.3. This drops the czkawka_cli binary, its bundled
+  HEIF/AVIF/AV1 codec libraries, and the BSD-2-Clause license line those
+  required.
+- Added Previous/Next buttons under a device's preview photo, so you can
+  click through the rest of that device's files if the first one shown
+  isn't recognizable.
+- Replaced the app icon: it was Google Photos' pinwheel logo with a
+  download-arrow badge, which depicted the album-downloader feature just
+  removed above. New icon is a camera with a person/ID badge, and its
+  background is now properly transparent (previously an opaque white
+  square).
+- Looked into whether any EXIF field can tell apart two different
+  people's devices of the same make/model (e.g. two people both with an
+  iPhone 17): checked against real downloaded photos and found no
+  reliable one. Google's exported files carry no serial number, owner
+  name, or GPS data, and Apple's MakerNote UUID-like fields are
+  per-photo Live-Photo pairing identifiers, not persistent per-device
+  IDs -- confirmed by finding a different value on every photo from the
+  same physical device. This is why Previous/Next exists instead of
+  trying to auto-split a device group by owner.
 * Thu Aug 13 2026 gphotos-dedup maintainers <noreply@example.invalid> - 0.1.3-1
 - Confirmed (against a real album regrown to 637 items) that Google's
   anonymous public share page caps out at ~300 items server-side, and that

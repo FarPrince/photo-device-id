@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Shared Album Downloader (GPhotos)
-Comment=Download a public Google Photos shared album and find duplicates with czkawka
+Name=Photo Device ID
+Comment=Group a folder of photos/videos by the camera that took them
 Exec=gphotos-dedup
 Icon=gphotos-dedup
 Terminal=false

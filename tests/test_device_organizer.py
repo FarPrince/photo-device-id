@@ -5,12 +5,12 @@ from pathlib import Path
 from PIL import Image
 
 from gphotos_dedup.downloader.device_organizer import (
+    UNKNOWN_UPLOADER_FOLDER,
     DeviceGroup,
     organize_by_device,
     read_device_info,
     scan_devices,
 )
-from gphotos_dedup.downloader.organizer import UNKNOWN_UPLOADER_FOLDER
 
 
 def _write_jpeg(path: Path, *, make: str | None = None, model: str | None = None) -> None:
@@ -61,6 +61,16 @@ def test_scan_devices_groups_by_make_and_model_largest_first(tmp_path: Path):
     assert len(groups[1].files) == 1
     assert len(groups[2].files) == 1
     assert groups[0].key == ("Apple", "iPhone 17 Pro Max")
+
+
+def test_device_group_file_at_wraps_around(tmp_path: Path):
+    group = DeviceGroup(make="Apple", model="iPhone 11", files=[Path("a"), Path("b"), Path("c")])
+
+    assert group.file_at(0) == Path("a")
+    assert group.file_at(1) == Path("b")
+    assert group.file_at(2) == Path("c")
+    assert group.file_at(3) == Path("a")
+    assert group.file_at(-1) == Path("c")
 
 
 def test_scan_devices_ignores_non_media_files_and_subdirectories(tmp_path: Path):

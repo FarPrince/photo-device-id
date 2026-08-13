@@ -6,9 +6,6 @@ venv/
 build/
 dist/
 .pytest_cache/
-packaging/vendor/linux/czkawka_cli
-packaging/vendor/windows/czkawka_cli.exe
-packaging/vendor/**/LICENSE_MIT
 dist_artifacts/
 *.log
 .DS_Store

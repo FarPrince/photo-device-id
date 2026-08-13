@@ -1,7 +1,6 @@
 # Building the Fedora RPM
 
 ```bash
-python packaging/fetch_czkawka.py --os linux
 pyinstaller packaging/linux/gphotos_dedup.spec
 packaging/rpm/build.sh
 ```
@@ -16,8 +15,7 @@ produce a Fedora-compatible package.
 ## What's in it
 
 - The PyInstaller `dist/gphotos-dedup/` bundle (self-contained Python +
-  PySide6's own private Qt6 build + the vendored `czkawka_cli`), installed
-  to `/usr/lib/gphotos-dedup/`.
+  PySide6's own private Qt6 build), installed to `/usr/lib/gphotos-dedup/`.
 - A launcher script at `/usr/bin/gphotos-dedup`.
 - A desktop entry at `/usr/share/applications/gphotos-dedup.desktop`.
 
@@ -42,9 +40,8 @@ resolves its own cross-references via RPATH at runtime and doesn't need
 `ffmpeg` is a `Recommends:`, not a hard `Requires:` -- it isn't in Fedora's
 official repos (patent-encumbered codecs), so a hard dependency on it would
 break `dnf install` on a stock system without RPM Fusion enabled. It's
-needed for both this app's own video preview and for czkawka's
-similar-videos scan; Fedora's official `ffmpeg-free` covers a good chunk of
-that without needing RPM Fusion at all.
+needed for this app's own video preview (Qt Multimedia); Fedora's official
+`ffmpeg-free` covers that without needing RPM Fusion at all.
 
 ## What's verified vs. not
 

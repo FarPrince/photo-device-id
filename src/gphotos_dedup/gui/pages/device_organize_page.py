@@ -1,15 +1,12 @@
-"""Alternate entry point to the download page: organize a folder you
-already downloaded yourself (e.g. via Google Photos' own "Download all",
-while signed in) by camera device, for albums too large for the app's own
-scraper to see in full -- see downloader/album_scraper.py's module
-docstring for the confirmed ~300-item anonymous-share-link cap."""
+"""Organizes a folder of photos/videos by camera device: scan a folder,
+preview the first file from each detected device, assign a name to it,
+and copy everything into per-person folders."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from platformdirs import user_downloads_dir
-from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
@@ -35,29 +32,25 @@ from ..workers import FunctionWorker
 
 
 class DeviceOrganizePage(QWidget):
-    organize_complete = Signal(object)  # Path -- the destination directory
-    back_to_download = Signal()
-
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self._worker: FunctionWorker | None = None
         self._groups: list[DeviceGroup] = []
         self._name_by_device: dict[DeviceKey, str] = {}
+        self._preview_index_by_device: dict[DeviceKey, int] = {}
 
-        title = QLabel("Organize an already-downloaded album by camera")
+        title = QLabel("Photo Device ID")
         title.setStyleSheet("font-weight: bold; font-size: 14pt;")
 
         note = QLabel(
-            "For albums too large for this app's own downloader to see in full (Google's "
-            "anonymous share page caps out around 300 items), download everything yourself "
-            'via Google Photos’ own "Download all" while signed in, then point this at that '
-            "folder. Files are copied, never moved -- your original download is left untouched."
+            'Point this at a folder of photos/videos (e.g. downloaded via Google Photos\' '
+            'own "Download all" while signed in). It groups files by the camera that took '
+            "them, and lets you assign each device to a person's name -- matching files get "
+            "copied (never moved -- your original folder is left untouched) into "
+            "per-person folders."
         )
         note.setWordWrap(True)
         note.setStyleSheet("color: gray;")
-
-        back_button = QPushButton("<- Back to download a share link")
-        back_button.clicked.connect(self.back_to_download.emit)
 
         self._source_input = QLineEdit(user_downloads_dir())
         source_browse = QPushButton("Browse...")
@@ -79,7 +72,17 @@ class DeviceOrganizePage(QWidget):
         self._device_list = QListWidget()
         self._device_list.currentRowChanged.connect(self._on_device_selected)
 
-        self._preview = MediaPreviewWidget("Selected device's first file")
+        self._preview = MediaPreviewWidget("Selected device's photo")
+        self._prev_button = QPushButton("<- Previous photo")
+        self._prev_button.setEnabled(False)
+        self._prev_button.clicked.connect(lambda: self._cycle_preview(-1))
+        self._next_button = QPushButton("Next photo ->")
+        self._next_button.setEnabled(False)
+        self._next_button.clicked.connect(lambda: self._cycle_preview(1))
+        preview_nav_row = QHBoxLayout()
+        preview_nav_row.addWidget(self._prev_button)
+        preview_nav_row.addWidget(self._next_button)
+
         self._info_label = QLabel("Scan a folder to see detected devices here.")
         self._info_label.setWordWrap(True)
         self._name_input = QLineEdit()
@@ -89,6 +92,7 @@ class DeviceOrganizePage(QWidget):
 
         side_panel = QVBoxLayout()
         side_panel.addWidget(self._preview, stretch=1)
+        side_panel.addLayout(preview_nav_row)
         side_panel.addWidget(self._info_label)
         side_panel.addWidget(QLabel("Assign to:"))
         side_panel.addWidget(self._name_input)
@@ -110,8 +114,7 @@ class DeviceOrganizePage(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(title)
         layout.addWidget(note)
-        layout.addWidget(back_button)
-        layout.addWidget(QLabel("Folder you downloaded to:"))
+        layout.addWidget(QLabel("Folder to organize:"))
         layout.addLayout(source_row)
         layout.addWidget(QLabel("Save organized copies into:"))
         layout.addLayout(dest_row)
@@ -137,6 +140,7 @@ class DeviceOrganizePage(QWidget):
         self._status_label.setText("Scanning...")
         self._device_list.clear()
         self._name_by_device.clear()
+        self._preview_index_by_device.clear()
         self._groups = []
 
         self._worker = FunctionWorker(scan_devices, source)
@@ -163,16 +167,35 @@ class DeviceOrganizePage(QWidget):
 
     def _on_device_selected(self, row: int) -> None:
         if row < 0 or row >= len(self._groups):
+            self._prev_button.setEnabled(False)
+            self._next_button.setEnabled(False)
             return
         group = self._groups[row]
-        self._preview.set_file(group.representative_file)
-        self._info_label.setText(
-            f"File: {group.representative_file.name}\n"
-            f"Device: {group.label}\n"
-            f"{len(group.files)} file(s) in this group"
-        )
+        can_cycle = len(group.files) > 1
+        self._prev_button.setEnabled(can_cycle)
+        self._next_button.setEnabled(can_cycle)
         self._name_input.setEnabled(True)
         self._name_input.setText(self._name_by_device.get(group.key, ""))
+        self._render_preview(group)
+
+    def _cycle_preview(self, step: int) -> None:
+        row = self._device_list.currentRow()
+        if row < 0 or row >= len(self._groups):
+            return
+        group = self._groups[row]
+        current = self._preview_index_by_device.get(group.key, 0)
+        self._preview_index_by_device[group.key] = current + step
+        self._render_preview(group)
+
+    def _render_preview(self, group: DeviceGroup) -> None:
+        index = self._preview_index_by_device.get(group.key, 0)
+        current_file = group.file_at(index)
+        self._preview.set_file(current_file)
+        self._info_label.setText(
+            f"File: {current_file.name}\n"
+            f"Device: {group.label}\n"
+            f"Photo {index % len(group.files) + 1} of {len(group.files)} in this group"
+        )
 
     def _on_name_edited(self, text: str) -> None:
         row = self._device_list.currentRow()
@@ -217,7 +240,6 @@ class DeviceOrganizePage(QWidget):
         if summary.failed_items:
             message += f" {len(summary.failed_items)} file(s) failed: " + "; ".join(summary.failed_items)
         self._status_label.setText(message)
-        self.organize_complete.emit(destination)
 
     def _on_organize_failed(self, message: str) -> None:
         self._organize_button.setEnabled(True)
