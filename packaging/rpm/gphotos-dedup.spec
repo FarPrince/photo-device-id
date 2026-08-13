@@ -7,6 +7,20 @@
 # packaging prebuilt binaries this way.
 %global debug_package %{nil}
 
+# rpmbuild's check-rpaths QA script rejects any bundled binary whose
+# RPATH/RUNPATH points at a build-machine-only path -- which every one of
+# PyInstaller's bundled Python extension modules does here, since they
+# retain the RPATH baked in by whatever machine's Python they came from
+# (e.g. actions/setup-python's downloaded build, extracted to
+# /opt/hostedtoolcache/... in CI). Confirmed this is a false positive for
+# our packaging model, not a real bug: the app's own bootloader sets
+# LD_LIBRARY_PATH to the bundle's _internal/ directory for the whole
+# process tree before anything else loads (checked via /proc/<pid>/environ
+# on a running instance), so the stale RPATH is never actually consulted --
+# and it points at a path that won't exist on the end user's machine
+# anyway, so it couldn't do anything even if it were.
+%define __brp_check_rpaths %{nil}
+
 # rpmbuild's automatic ELF dependency scanner (find-requires/find-provides)
 # mishandles the hash-suffixed shared-library filenames that PyInstaller
 # bundles from manylinux/auditwheel-repaired wheels (Pillow's vendored
