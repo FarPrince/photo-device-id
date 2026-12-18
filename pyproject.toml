@@ -8,7 +8,7 @@ version = "0.1.4"
 description = "Photo Device ID: group a folder of photos/videos by the camera that took them, and sort them into per-person folders"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { text = "GPL-3.0-or-later" }
 dependencies = [
     "PySide6>=6.7",
     "Pillow>=10.3",
