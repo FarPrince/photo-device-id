@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
+  <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="GPL-3.0-or-later license">
   <img src="https://img.shields.io/badge/platform-Fedora%20%7C%20Windows-lightgrey" alt="Fedora and Windows">
 </p>
 
@@ -73,4 +73,4 @@ ffmpeg isn't bundled because it's large and OS-specific.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+GPL-3.0-or-later. See [LICENSE](LICENSE).

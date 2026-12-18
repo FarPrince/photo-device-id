@@ -47,7 +47,7 @@ Release:        1%{?dist}
 Summary:        Group a folder of photos/videos by the camera that took them
 
 # LGPL-3.0-only covers PySide6's private Qt6 build, bundled by PyInstaller.
-License:        MIT AND LGPL-3.0-only
+License:        GPL-3.0-or-later AND LGPL-3.0-only
 URL:            https://github.com/FarPrince/Shared-Albums-Downloader-GPhotos-
 Source0:        gphotos-dedup-%{version}-linux-x86_64.tar.gz
 Source1:        gphotos-dedup.desktop
